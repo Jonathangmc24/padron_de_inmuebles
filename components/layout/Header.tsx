@@ -28,6 +28,7 @@ const navGroups = [
       { label: "Mantenimiento y gastos", href: "/mantenimiento-gastos" },
       { label: "Protección civil y riesgos", href: "/proteccion-civil" },
       { label: "Información financiera", href: "/informacion-financiera" },
+      { label: "Reportes de incidencias", href: "/reportes" },
     ],
   },
 ];

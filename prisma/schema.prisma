@@ -167,6 +167,7 @@ model Inmueble {
   contratos      Contrato[]
   mantenimientos Mantenimiento[]
   cedulasRiesgo  CedulaRiesgo[]
+  reportes       Reporte[]
 
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
@@ -174,11 +175,23 @@ model Inmueble {
   @@map("inmuebles")
 }
 
+enum PerfilUsuario {
+  ADMINISTRADOR    // 205
+  REGIONAL         // 206
+  GERENCIA_ESTATAL // 207
+  OFICINA          // 208
+}
+
 model Usuario {
   id       String @id @default(cuid())
   nombre   String
   apellido String
   email    String @unique
+
+  // Perfil de acceso (esquema de perfiles de SEPOMEX). Opcional mientras no haya login real.
+  perfil   PerfilUsuario?
+
+  reportes Reporte[]
 
   creadoEn DateTime @default(now())
 
@@ -228,6 +241,9 @@ model Mantenimiento {
   costo       Float?
   fecha       DateTime
 
+  // Reportes de incidencia que dieron origen a este mantenimiento (opcional)
+  reportes    Reporte[]
+
   creadoEn DateTime @default(now())
 
   @@map("mantenimientos")
@@ -254,4 +270,64 @@ model CedulaRiesgo {
   creadoEn DateTime @default(now())
 
   @@map("cedulas_riesgo")
+}
+
+enum CategoriaReporte {
+  ELECTRICA
+  ESTRUCTURAL
+  AGUA_DRENAJE
+  RED_TELECOM
+  OTRO
+}
+
+enum EstatusReporte {
+  PENDIENTE
+  EN_REVISION
+  RESUELTO
+}
+
+model Reporte {
+  id            String           @id @default(cuid())
+  inmuebleId    String
+  inmueble      Inmueble         @relation(fields: [inmuebleId], references: [id])
+  categoria     CategoriaReporte
+  titulo        String
+  descripcion   String
+  estatus       EstatusReporte   @default(PENDIENTE)
+
+  // Quién reportó. Opcional hasta que exista login real.
+  reportadoPorId String?
+  reportadoPor   Usuario? @relation(fields: [reportadoPorId], references: [id])
+
+  // Mantenimiento generado a partir del reporte (opcional)
+  mantenimientoId String?
+  mantenimiento   Mantenimiento? @relation(fields: [mantenimientoId], references: [id])
+
+  evidencias EvidenciaReporte[]
+
+  // Baja lógica: nunca se borra físicamente
+  eliminado Boolean @default(false)
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  @@index([inmuebleId])
+  @@index([estatus])
+  @@map("reportes")
+}
+
+model EvidenciaReporte {
+  id        String  @id @default(cuid())
+  reporteId String
+  reporte   Reporte @relation(fields: [reporteId], references: [id], onDelete: Cascade)
+
+  // Clave del objeto en el bucket (no se guarda la imagen en la BD).
+  // Para mostrarla, la API la une con el dominio público del bucket.
+  clave         String
+  nombreArchivo String?
+
+  creadoEn DateTime @default(now())
+
+  @@index([reporteId])
+  @@map("evidencias_reporte")
 }
