@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft, Plus, Pencil, Trash2 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 
 // -----------------------------------------------------------------------
@@ -24,6 +24,7 @@ type EstadoExtintores = "vigente" | "por_vencer" | "sin_dato";
 type EstadoMatPeligrosos = "no_aplica" | "aplica" | "pendiente" | "sin_dato";
 
 interface FilaCumplimiento {
+  id: string | null;
   inmueble: string;
   seguridadEstructural: EstadoSeguridad;
   extintoresHidrantes: EstadoExtintores;
@@ -96,6 +97,7 @@ export default function ProteccionCivilRiesgos() {
   const [data, setData] = useState<ProteccionCivilData | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [recargaTick, setRecargaTick] = useState(0);
 
   useEffect(() => {
     fetchUsuarioActual()
@@ -124,7 +126,7 @@ export default function ProteccionCivilRiesgos() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [recargaTick]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#F3F3F3" }}>
@@ -150,7 +152,11 @@ export default function ProteccionCivilRiesgos() {
 
         <KpiGrid kpis={data?.kpis} cargando={cargando} />
 
-        <TablaCumplimiento items={data?.cumplimiento ?? []} cargando={cargando} />
+        <TablaCumplimiento
+          items={data?.cumplimiento ?? []}
+          cargando={cargando}
+          onEliminado={() => setRecargaTick((t) => t + 1)}
+        />
       </main>
     </div>
   );
@@ -270,8 +276,32 @@ function EstadoBadge({
   );
 }
 
-function TablaCumplimiento({ items, cargando }: { items: FilaCumplimiento[]; cargando: boolean }) {
-  const columnas = ["Inmueble", "Seguridad estructural", "Extintores / hidrantes", "Mat. peligrosos"];
+function TablaCumplimiento({
+  items,
+  cargando,
+  onEliminado,
+}: {
+  items: FilaCumplimiento[];
+  cargando: boolean;
+  onEliminado: () => void;
+}) {
+  const columnas = ["Inmueble", "Seguridad estructural", "Extintores / hidrantes", "Mat. peligrosos", ""];
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+
+  async function onEliminar(id: string, inmueble: string) {
+    if (!window.confirm(`¿Eliminar la cédula de riesgo de "${inmueble}"? No se podrá deshacer desde la pantalla.`))
+      return;
+    setEliminandoId(id);
+    try {
+      const res = await fetch(`/api/cedulas-riesgo/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("No se pudo eliminar la cédula de riesgo");
+      onEliminado();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Ocurrió un error al eliminar");
+    } finally {
+      setEliminandoId(null);
+    }
+  }
 
   return (
     <div>
@@ -307,7 +337,7 @@ function TablaCumplimiento({ items, cargando }: { items: FilaCumplimiento[]; car
                   const ext = estadoExtintoresConfig[item.extintoresHidrantes];
                   const mat = estadoMatPeligrososConfig[item.matPeligrosos];
                   return (
-                    <tr key={i} className="border-b border-gray-100 text-gray-700 last:border-none hover:bg-gray-50">
+                    <tr key={item.id ?? i} className="border-b border-gray-100 text-gray-700 last:border-none hover:bg-gray-50">
                       <td className="whitespace-nowrap px-5 py-4 font-medium">{item.inmueble}</td>
                       <td className="px-5 py-4">
                         <EstadoBadge dot={seg.dot} text={seg.text} label={seg.label} />
@@ -317,6 +347,28 @@ function TablaCumplimiento({ items, cargando }: { items: FilaCumplimiento[]; car
                       </td>
                       <td className="px-5 py-4">
                         <EstadoBadge dot={mat.dot} text={mat.text} label={mat.label} />
+                      </td>
+                      <td className="px-5 py-4">
+                        {item.id && (
+                          <div className="flex items-center gap-3">
+                            <a
+                              href={`/proteccion-civil/nueva-cedula?id=${item.id}`}
+                              title="Editar"
+                              className="text-gray-400 hover:text-gray-600"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </a>
+                            <button
+                              type="button"
+                              title="Eliminar"
+                              disabled={eliminandoId === item.id}
+                              onClick={() => onEliminar(item.id as string, item.inmueble)}
+                              className="text-gray-400 hover:text-red-600 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

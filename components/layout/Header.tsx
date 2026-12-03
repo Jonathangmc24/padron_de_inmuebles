@@ -1,15 +1,37 @@
 "use client";
 
-import { useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
-import { Menu, Home, ClipboardList } from "lucide-react";
+import { Menu, Home, ClipboardList, LogOut } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+type RolUsuario = "ADMINISTRADOR" | "REGIONAL" | "GERENCIA_ESTATAL" | "OFICINA";
+
+interface UsuarioSesion {
+  nombre: string;
+  apellido: string;
+  rol: RolUsuario;
+}
+
+const ROL_LABEL: Record<RolUsuario, string> = {
+  ADMINISTRADOR: "Administrador",
+  REGIONAL: "Regional",
+  GERENCIA_ESTATAL: "Gerencia estatal",
+  OFICINA: "Oficina",
+};
+
+function getIniciales(usuario: UsuarioSesion | null): string {
+  if (!usuario) return "";
+  const inicialNombre = usuario.nombre?.trim().charAt(0) ?? "";
+  const inicialApellido = usuario.apellido?.trim().charAt(0) ?? "";
+  return `${inicialNombre}${inicialApellido}`.toUpperCase();
+}
 
 // Rutas del menú de navegación — ajustar a las rutas reales del proyecto
 const navGroups = [
@@ -28,6 +50,7 @@ const navGroups = [
       { label: "Mantenimiento y gastos", href: "/mantenimiento-gastos" },
       { label: "Protección civil y riesgos", href: "/proteccion-civil" },
       { label: "Información financiera", href: "/informacion-financiera" },
+      { label: "Reportes de incidencias", href: "/reportes" },
     ],
   },
 ];
@@ -48,7 +71,22 @@ const accesosDirectos = [
 
 export function Header({}: HeaderProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [usuario, setUsuario] = useState<UsuarioSesion | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setUsuario)
+      .catch(() => setUsuario(null));
+  }, []);
+
+  async function onCerrarSesion() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    router.push("/login");
+    router.refresh();
+  }
 
   return (
     <header
@@ -98,6 +136,16 @@ export function Header({}: HeaderProps) {
         })}
 
         <span className="h-5 w-px bg-white/20" aria-hidden="true" />
+
+        {usuario && (
+          <div
+            className="hidden h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white sm:flex"
+            style={{ backgroundColor: "#A8486B" }}
+            title={`${usuario.nombre} ${usuario.apellido} · ${ROL_LABEL[usuario.rol]}`}
+          >
+            {getIniciales(usuario)}
+          </div>
+        )}
 
         <DropdownMenu open={menuAbierto} onOpenChange={setMenuAbierto}>
           <DropdownMenuTrigger asChild>
@@ -164,6 +212,24 @@ export function Header({}: HeaderProps) {
                 >
                   {capturaAction.label}
                 </a>
+              </DropdownMenuItem>
+            </div>
+
+            <div className="mt-4 border-t border-white/15 pt-3">
+              {usuario && (
+                <p className="px-3 pb-2 text-xs text-white/70">
+                  {usuario.nombre} {usuario.apellido}
+                  <span className="block text-[11px] text-white/50">
+                    {ROL_LABEL[usuario.rol]}
+                  </span>
+                </p>
+              )}
+              <DropdownMenuItem
+                onClick={onCerrarSesion}
+                className="cursor-pointer rounded-lg px-3 py-2.5 text-sm text-white/90 focus:bg-white/10 focus:text-white"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Cerrar sesión
               </DropdownMenuItem>
             </div>
           </DropdownMenuContent>

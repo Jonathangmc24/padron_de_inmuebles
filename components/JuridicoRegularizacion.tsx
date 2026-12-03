@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 
 // -----------------------------------------------------------------------
@@ -20,6 +20,7 @@ interface KpisJuridico {
 type EstatusContrato = "por_vencer" | "vigente" | "vencido";
 
 interface Contrato {
+  id: string;
   titulo: string;
   detalle: string;
   estatus: EstatusContrato;
@@ -88,6 +89,7 @@ export default function JuridicoRegularizacion() {
   const [kpiSeleccionado, setKpiSeleccionado] = useState<
     "regularizados" | "en_regula" | "vigentes" | null
   >(null);
+  const [recargaTick, setRecargaTick] = useState(0);
 
   useEffect(() => {
     fetchUsuarioActual()
@@ -116,7 +118,7 @@ export default function JuridicoRegularizacion() {
     return () => {
       activo = false;
     };
-  }, []);
+  }, [recargaTick]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#F3F3F3" }}>
@@ -138,7 +140,11 @@ export default function JuridicoRegularizacion() {
           onSeleccionar={setKpiSeleccionado}
         />
 
-        <TablaContratos contratos={data?.contratos ?? []} cargando={cargando} />
+        <TablaContratos
+          contratos={data?.contratos ?? []}
+          cargando={cargando}
+          onEliminado={() => setRecargaTick((t) => t + 1)}
+        />
 
         <SeguimientoRegularizacion items={data?.seguimiento ?? []} cargando={cargando} />
       </main>
@@ -281,7 +287,31 @@ function BadgeEstatus({ estatus }: { estatus: EstatusContrato }) {
   );
 }
 
-function TablaContratos({ contratos, cargando }: { contratos: Contrato[]; cargando: boolean }) {
+function TablaContratos({
+  contratos,
+  cargando,
+  onEliminado,
+}: {
+  contratos: Contrato[];
+  cargando: boolean;
+  onEliminado: () => void;
+}) {
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+
+  async function onEliminar(id: string, titulo: string) {
+    if (!window.confirm(`¿Eliminar "${titulo}"? No se podrá deshacer desde la pantalla.`)) return;
+    setEliminandoId(id);
+    try {
+      const res = await fetch(`/api/contratos/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("No se pudo eliminar el contrato");
+      onEliminado();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Ocurrió un error al eliminar");
+    } finally {
+      setEliminandoId(null);
+    }
+  }
+
   return (
     <div className="mb-8 overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div
@@ -308,16 +338,34 @@ function TablaContratos({ contratos, cargando }: { contratos: Contrato[]; cargan
                 <div className="h-6 w-20 rounded-full bg-gray-100" />
               </div>
             ))
-          : contratos.map((c, i) => (
+          : contratos.map((c) => (
               <div
-                key={i}
+                key={c.id}
                 className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-4 last:border-none"
               >
                 <div>
                   <p className="text-sm font-semibold text-gray-900">{c.titulo}</p>
                   <p className="text-xs text-gray-500">{c.detalle}</p>
                 </div>
-                <BadgeEstatus estatus={c.estatus} />
+                <div className="flex items-center gap-3">
+                  <BadgeEstatus estatus={c.estatus} />
+                  <a
+                    href={`/juridico-regularizacion/nuevo-contrato?id=${c.id}`}
+                    title="Editar"
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </a>
+                  <button
+                    type="button"
+                    title="Eliminar"
+                    disabled={eliminandoId === c.id}
+                    onClick={() => onEliminar(c.id, c.titulo)}
+                    className="text-gray-400 hover:text-red-600 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             ))}
 

@@ -36,6 +36,7 @@ export async function GET() {
   const enRegula = inmuebles.filter((i) => !esSi(i.tieneDocumento) || !esSi(i.tieneValorCatastral));
 
   const contratosReales = await prisma.contrato.findMany({
+    where: { eliminado: false },
     include: { inmueble: { select: { noControlGbi: true, nombre: true, dirRegional: true } } },
     orderBy: { creadoEn: "desc" },
   });
@@ -60,6 +61,7 @@ export async function GET() {
       : "Sin fecha de fin capturada";
 
     return {
+      id: c.id,
       titulo: `${c.tipo === "ARRENDAMIENTO" ? "Arrendamiento" : "Comodato"} - ${c.inmueble.nombre ?? c.inmueble.noControlGbi}`,
       detalle: `${c.inmueble.dirRegional} · ${montoTexto} · ${vigenciaTexto}`,
       estatus,

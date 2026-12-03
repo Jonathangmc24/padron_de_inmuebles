@@ -167,6 +167,7 @@ model Inmueble {
   contratos      Contrato[]
   mantenimientos Mantenimiento[]
   cedulasRiesgo  CedulaRiesgo[]
+  reportes       Reporte[]
 
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
@@ -174,13 +175,45 @@ model Inmueble {
   @@map("inmuebles")
 }
 
-model Usuario {
-  id       String @id @default(cuid())
-  nombre   String
-  apellido String
-  email    String @unique
+// -----------------------------------------------------------------------
+// Usuarios y login
+//
+// Mismo esquema de 4 perfiles que usa el API de Control Único de Accesos
+// de SEPOMEX (205/206/207/208), pero aquí se llama RolUsuario porque ya no
+// es "el perfil que algún día llegará del API" (como lo dejó el PR de
+// reportes) sino el rol real que usa el login: contraseña propia +
+// sincronización del rol contra el API de SEPOMEX en cada inicio de sesión
+// (ver lib/sepomex.ts y app/api/auth/login/route.ts).
+// -----------------------------------------------------------------------
 
-  creadoEn DateTime @default(now())
+enum RolUsuario {
+  ADMINISTRADOR    // 205 — ve todo
+  REGIONAL         // 206 — solo su región
+  GERENCIA_ESTATAL // 207 — solo su gerencia
+  OFICINA          // 208 — solo su oficina
+}
+
+model Usuario {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  passwordHash String
+  nombre       String
+  apellido     String
+  email        String?    @unique
+  rol          RolUsuario @default(OFICINA)
+  // Región/gerencia/oficina a la que queda restringido el usuario cuando
+  // su rol no es ADMINISTRADOR (se compara contra Inmueble.dirRegional).
+  dirRegional  String?
+  // Código de perfil tal como lo devolvió el API de SEPOMEX la última vez
+  // que se sincronizó (solo para auditoría/depuración).
+  perfilSepomexCodigo String?
+  activo       Boolean    @default(true)
+
+  reportes Reporte[]
+
+  creadoEn      DateTime  @default(now())
+  actualizadoEn DateTime  @updatedAt
+  ultimoAcceso  DateTime?
 
   @@map("usuarios")
 }
@@ -208,6 +241,9 @@ model Contrato {
   estatus      EstatusContrato @default(VIGENTE)
   notas        String?
 
+  // Baja lógica: nunca se borra físicamente (mismo patrón que Reporte)
+  eliminado Boolean @default(false)
+
   creadoEn      DateTime @default(now())
   actualizadoEn DateTime @updatedAt
 
@@ -227,6 +263,12 @@ model Mantenimiento {
   descripcion String
   costo       Float?
   fecha       DateTime
+
+  // Reportes de incidencia que dieron origen a este mantenimiento (opcional)
+  reportes    Reporte[]
+
+  // Baja lógica: nunca se borra físicamente (mismo patrón que Reporte)
+  eliminado Boolean @default(false)
 
   creadoEn DateTime @default(now())
 
@@ -250,8 +292,71 @@ model CedulaRiesgo {
   accesibilidad        Boolean     @default(false)
   observaciones        String?
 
+  // Baja lógica: nunca se borra físicamente (mismo patrón que Reporte)
+  eliminado Boolean @default(false)
+
   fecha    DateTime @default(now())
   creadoEn DateTime @default(now())
 
   @@map("cedulas_riesgo")
+}
+
+enum CategoriaReporte {
+  ELECTRICA
+  ESTRUCTURAL
+  AGUA_DRENAJE
+  RED_TELECOM
+  OTRO
+}
+
+enum EstatusReporte {
+  PENDIENTE
+  EN_REVISION
+  RESUELTO
+}
+
+model Reporte {
+  id            String           @id @default(cuid())
+  inmuebleId    String
+  inmueble      Inmueble         @relation(fields: [inmuebleId], references: [id])
+  categoria     CategoriaReporte
+  titulo        String
+  descripcion   String
+  estatus       EstatusReporte   @default(PENDIENTE)
+
+  // Quién reportó — ahora se llena con el usuario de la sesión real.
+  reportadoPorId String?
+  reportadoPor   Usuario? @relation(fields: [reportadoPorId], references: [id])
+
+  // Mantenimiento generado a partir del reporte (opcional)
+  mantenimientoId String?
+  mantenimiento   Mantenimiento? @relation(fields: [mantenimientoId], references: [id])
+
+  evidencias EvidenciaReporte[]
+
+  // Baja lógica: nunca se borra físicamente
+  eliminado Boolean @default(false)
+
+  creadoEn      DateTime @default(now())
+  actualizadoEn DateTime @updatedAt
+
+  @@index([inmuebleId])
+  @@index([estatus])
+  @@map("reportes")
+}
+
+model EvidenciaReporte {
+  id        String  @id @default(cuid())
+  reporteId String
+  reporte   Reporte @relation(fields: [reporteId], references: [id], onDelete: Cascade)
+
+  // Clave del objeto en el bucket (no se guarda la imagen en la BD).
+  // Para mostrarla, la API la une con el dominio público del bucket.
+  clave         String
+  nombreArchivo String?
+
+  creadoEn DateTime @default(now())
+
+  @@index([reporteId])
+  @@map("evidencias_reporte")
 }

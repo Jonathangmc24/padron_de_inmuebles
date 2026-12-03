@@ -63,12 +63,14 @@ export async function GET() {
 
   // Mantenimientos reales, capturados desde "Registrar mantenimiento"
   const mantenimientosReales = await prisma.mantenimiento.findMany({
+    where: { eliminado: false },
     include: { inmueble: { select: { noControlGbi: true, nombre: true } } },
     orderBy: { fecha: "desc" },
     take: 20,
   });
 
   const historial = mantenimientosReales.map((m) => ({
+    id: m.id,
     titulo: m.descripcion,
     detalle: `${m.inmueble.nombre ?? m.inmueble.noControlGbi} · ${m.fecha.toLocaleDateString("es-MX")} · ${
       m.tipo === "PREVENTIVO" ? "preventivo" : "correctivo"

@@ -15,6 +15,7 @@ export async function GET() {
 
   // Cédulas de riesgo reales, capturadas desde "Nueva cédula de riesgo"
   const cedulas = await prisma.cedulaRiesgo.findMany({
+    where: { eliminado: false },
     include: { inmueble: { select: { id: true, noControlGbi: true, nombre: true, municipio: true } } },
     orderBy: { creadoEn: "desc" },
   });
@@ -25,6 +26,7 @@ export async function GET() {
 
   // Cumplimiento: una fila por cada inmueble que YA tiene cédula real capturada
   const cumplimientoReal = cedulas.map((c) => ({
+    id: c.id,
     inmueble: `${c.inmueble.noControlGbi} - ${c.inmueble.municipio ?? c.inmueble.nombre ?? ""}`,
     seguridadEstructural:
       c.nivelRiesgo === "BAJO" ? ("apta" as const) : c.nivelRiesgo === "MEDIO" ? ("revision" as const) : ("revision" as const),
@@ -44,6 +46,7 @@ export async function GET() {
     const fisico = (i.estadoFisico ?? "").toLowerCase();
     const seguridadEstructural = fisico === "bueno" ? "apta" : fisico ? "revision" : "sin_dato";
     return {
+      id: null as string | null,
       inmueble: `${i.noControlGbi} - ${i.municipio ?? i.nombre ?? ""}`,
       seguridadEstructural: seguridadEstructural as "apta" | "revision" | "sin_dato",
       extintoresHidrantes: "sin_dato" as const,

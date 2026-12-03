@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, Plus, Check, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Plus, Check, AlertTriangle, Pencil, Trash2 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { SelectPersonalizado } from "@/components/shared/SelectPersonalizado";
 
@@ -21,6 +21,7 @@ interface KpisMantenimiento {
 }
 
 interface MantenimientoHistorialItem {
+  id: string;
   titulo: string;
   detalle: string;
   monto: string;
@@ -102,6 +103,7 @@ export default function MantenimientoGastos() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [programa, setPrograma] = useState("Programa anual");
+  const [recargaTick, setRecargaTick] = useState(0);
 
   useEffect(() => {
     fetchUsuarioActual()
@@ -130,7 +132,7 @@ export default function MantenimientoGastos() {
     return () => {
       activo = false;
     };
-  }, [programa]);
+  }, [programa, recargaTick]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#F3F3F3" }}>
@@ -160,7 +162,11 @@ export default function MantenimientoGastos() {
 
         <KpiGrid kpis={data?.kpis} cargando={cargando} />
 
-        <HistorialMantenimientos items={data?.historial ?? []} cargando={cargando} />
+        <HistorialMantenimientos
+          items={data?.historial ?? []}
+          cargando={cargando}
+          onEliminado={() => setRecargaTick((t) => t + 1)}
+        />
 
         <EstatusServicios items={data?.serviciosEstatus ?? []} cargando={cargando} />
       </main>
@@ -286,10 +292,28 @@ function KpiGrid({ kpis, cargando }: { kpis: KpisMantenimiento | undefined; carg
 function HistorialMantenimientos({
   items,
   cargando,
+  onEliminado,
 }: {
   items: MantenimientoHistorialItem[];
   cargando: boolean;
+  onEliminado: () => void;
 }) {
+  const [eliminandoId, setEliminandoId] = useState<string | null>(null);
+
+  async function onEliminar(id: string, titulo: string) {
+    if (!window.confirm(`¿Eliminar "${titulo}"? No se podrá deshacer desde la pantalla.`)) return;
+    setEliminandoId(id);
+    try {
+      const res = await fetch(`/api/mantenimientos/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("No se pudo eliminar el mantenimiento");
+      onEliminado();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Ocurrió un error al eliminar");
+    } finally {
+      setEliminandoId(null);
+    }
+  }
+
   return (
     <div className="mb-8">
       <h3 className="mb-3 text-base font-bold text-gray-900">Historial de mantenimientos</h3>
@@ -305,15 +329,33 @@ function HistorialMantenimientos({
                 <div className="h-4 w-16 rounded bg-gray-200" />
               </div>
             ))
-          : items.map((item, i) => (
-              <div key={i} className="flex items-center justify-between py-4">
+          : items.map((item) => (
+              <div key={item.id} className="flex items-center justify-between py-4">
                 <div>
                   <p className="text-sm font-semibold text-gray-900">{item.titulo}</p>
                   <p className="text-xs text-gray-500">{item.detalle}</p>
                 </div>
-                <span className="text-sm font-bold" style={{ color: "#6B1535" }}>
-                  {item.monto}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-bold" style={{ color: "#6B1535" }}>
+                    {item.monto}
+                  </span>
+                  <a
+                    href={`/mantenimiento-gastos/nuevo?id=${item.id}`}
+                    title="Editar"
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </a>
+                  <button
+                    type="button"
+                    title="Eliminar"
+                    disabled={eliminandoId === item.id}
+                    onClick={() => onEliminar(item.id, item.titulo)}
+                    className="text-gray-400 hover:text-red-600 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             ))}
 
