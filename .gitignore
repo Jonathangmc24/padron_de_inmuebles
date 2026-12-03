@@ -40,5 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# fotos de reportes guardadas en local (en producción van al bucket)
+/public/uploads/
+
 .vercel
 .env*

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Check, X, Minus, ChevronLeft } from "lucide-react";
+import { Check, X, Minus, ChevronLeft, AlertTriangle } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { guardarUltimoInmueble } from "@/lib/ultimoInmueble";
 
@@ -187,7 +187,7 @@ export default function Expediente() {
           </p>
         )}
 
-        <Breadcrumb />
+        <Breadcrumb gbi={id} />
 
         {cargando ? (
           <TarjetaIdentidadSkeleton />
@@ -211,10 +211,22 @@ export default function Expediente() {
 // Breadcrumb
 // -----------------------------------------------------------------------
 
-function Breadcrumb() {
+function Breadcrumb({ gbi }: { gbi?: string }) {
   return (
     <div className="mb-4">
-      <h2 className="mb-2 text-2xl font-bold text-gray-900">Expediente</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold text-gray-900">Expediente</h2>
+        {gbi && (
+          <a
+            href={`/reportes/nuevo?gbi=${encodeURIComponent(gbi)}`}
+            className="inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-semibold text-white"
+            style={{ backgroundColor: "#7B2645" }}
+          >
+            <AlertTriangle className="h-4 w-4" />
+            Reportar incidencia
+          </a>
+        )}
+      </div>
       <p className="text-xs text-gray-400">Padrón de inmuebles · Expediente</p>
       <a
         href="/padron-inmuebles"
